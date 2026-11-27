@@ -1,0 +1,11 @@
+{
+  "name": "calimax-memory-gateway",
+  "private": true,
+  "description": "Local TencentDB Agent Memory gateway used by the Calimax AI copilot",
+  "scripts": { "start": "node start.mjs" },
+  "dependencies": {
+    "@tencentdb-agent-memory/memory-tencentdb": "1.0.3",
+    "tsx": "^4.19.0"
+  },
+  "engines": { "node": ">=22.16.0" }
+}
