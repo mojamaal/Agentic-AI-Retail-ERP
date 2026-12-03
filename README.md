@@ -8,7 +8,7 @@
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.4-003545?logo=mariadb&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=black)
 ![Gemini](https://img.shields.io/badge/Gemini-3%20Flash-4285F4?logo=googlegemini&logoColor=white)
-![Voice](https://img.shields.io/badge/Voice-Gemini%203.1%20Live-8E44EC)
+![Voice](https://img.shields.io/badge/Voice-Gemini%203.1%20Live-0EA5E9)
 ![Memory](https://img.shields.io/badge/Memory-TencentDB%20Agent%20Memory-0052D9)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-lightgrey)
 

@@ -42,7 +42,7 @@ $taxNo = setting('tax_registration_no');
   .void { border: 2px solid #000; text-align: center; font-weight: 800; padding: 4px; margin: 6px 0; font-size: 14px; }
   .toolbar { display: flex; gap: 6px; margin-bottom: 12px; }
   .toolbar button { flex: 1; padding: 10px; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; }
-  .p { background: #7C3AED; color: #fff; } .s { background: #eee; }
+  .p { background: #0F766E; color: #fff; } .s { background: #eee; }
   @media print { .no-print { display: none; } body { width: auto; } }
 </style>
 </head>

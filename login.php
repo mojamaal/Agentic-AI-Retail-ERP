@@ -41,8 +41,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sign in · <?= e(APP_NAME) ?></title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/style.css')) ?>?v=4">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=6">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/style.css')) ?>?v=7">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=7">
 </head>
 <body>
 <div class="auth-shell">

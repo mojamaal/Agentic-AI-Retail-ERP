@@ -4,22 +4,22 @@
    ===================================================================== */
 
 :root {
-  --orange: #7C3AED;
-  --orange-dark: #6326D3;
-  --orange-soft: #F3ECFF;
-  --orange-ring: rgba(124, 58, 237, 0.18);
-  --dark: #17151F;
+  --orange: #0F766E;
+  --orange-dark: #0B5F58;
+  --orange-soft: #E3F4F1;
+  --orange-ring: rgba(15, 118, 110, 0.18);
+  --dark: #0F1F1E;
   --ink-2: #4B5563;
   --text-secondary: #5B6472;
   --text-muted: #8A93A1;
-  --bg: #F4F3F9;
+  --bg: #F2F6F6;
   --surface: #FFFFFF;
   --surface-strong: #FFFFFF;
   --surface-soft: #F3F4F7;
   --surface-sunken: #EEF0F4;
-  --border: #E5E3EE;
-  --border-strong: #D2CEE0;
-  --soft-orange: #F3ECFF;
+  --border: #DDE6E6;
+  --border-strong: #C5D3D3;
+  --soft-orange: #E3F4F1;
   --soft-pink: #FCECEF;
   --soft-purple: #F3EEFB;
   --soft-blue: #EAF2FD;
@@ -282,7 +282,7 @@ h4 { font-size: 13.5px; }
   transition: background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease; white-space: nowrap; line-height: 1.25;
 }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--orange); color: #fff; box-shadow: 0 1px 2px rgba(124, 58, 237, .25); }
+.btn-primary { background: var(--orange); color: #fff; box-shadow: 0 1px 2px rgba(15, 118, 110, .25); }
 .btn-primary:hover { background: var(--orange-dark); }
 .btn-dark { background: var(--dark); color: #fff; }
 .btn-dark:hover { background: #000; }
@@ -486,7 +486,7 @@ table.data-table input.form-control { padding: 6px 9px; font-size: 13px; }
    Login
    --------------------------------------------------------------------- */
 .auth-shell { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-5);
-  background: radial-gradient(700px circle at 10% 10%, rgba(124, 58, 237, 0.08), transparent 60%), var(--bg); }
+  background: radial-gradient(700px circle at 10% 10%, rgba(15, 118, 110, 0.08), transparent 60%), var(--bg); }
 .auth-card { width: 100%; max-width: 400px; padding: var(--space-7) var(--space-6); text-align: center; }
 .auth-card .brutal-logo { margin: 0 auto var(--space-6); }
 .auth-card h1 { font-size: 21px; margin-bottom: var(--space-1); }
