@@ -8,7 +8,6 @@
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.4-003545?logo=mariadb&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=black)
 ![Gemini](https://img.shields.io/badge/Gemini-3%20Flash-4285F4?logo=googlegemini&logoColor=white)
-![Voice](https://img.shields.io/badge/Voice-Gemini%203.1%20Live-0EA5E9)
 ![Memory](https://img.shields.io/badge/Memory-TencentDB%20Agent%20Memory-0052D9)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-lightgrey)
 
@@ -39,10 +38,11 @@ The demo company, **ABC Retail**, is a fictional Sri Lankan retailer with stores
 | | |
 |---|---|
 | **Scope** | A complete retail business system: buying, stock, selling, fulfilment, service, accounting, payroll and an AI layer |
-| **Code** | 18,000+ lines of PHP, JavaScript, SQL and CSS, with no application framework |
-| **Data model** | 81 relational tables |
-| **AI tooling** | 50 permission-aware business tools: 32 for analysis, 18 for actions |
+| **Code** | 19,000+ lines of PHP, JavaScript, SQL and CSS, with no application framework |
+| **Data model** | 82 relational tables |
+| **AI tooling** | 57 permission-aware business tools: 39 for analysis and prediction, 18 for actions |
 | **Agents** | 8 specialist agents coordinated by an orchestrating copilot |
+| **Forecasting** | Back-tested demand and revenue forecasts that drive reorder, transfer, markdown and cash recommendations |
 | **Access control** | 10 job roles over 51 granular permissions, with branch isolation |
 
 ## See it in action
@@ -91,9 +91,29 @@ flowchart LR
 - **Same security as the app.** The AI runs with the signed-in user's permissions and branch scope. A cashier cannot ask it for the profit and loss statement.
 - **Proactive agents.** Inventory, procurement, sales, pricing, customer, order, finance and store-operations agents monitor conditions with deterministic rules, raise issues and prepare proposals.
 - **Cross-department workflows.** A stock-out risk triggers demand analysis, supplier comparison and a budget check, then produces one explained requisition.
-- **Real-time voice.** Gemini Live over WebSocket, with microphone capture through an AudioWorklet (16 kHz PCM), streamed playback with barge-in, tool calling mid-conversation and **single-use tokens**, so the API key never reaches the browser.
+- **Voice commands.** Press the microphone, speak and press Done. Audio is captured through an AudioWorklet, transcribed on the server so the API key never reaches the browser, and answered in text with the same tables, charts and approval cards as a typed question.
 - **Long-term memory.** TencentDB Agent Memory for layered recall, with a built-in fallback so the copilot keeps working without it.
 - **Graceful degradation.** Without a model key, common questions are still routed to the same tools and answered from live data.
+
+### Forecasting and recommendations
+
+Written in plain PHP, recalculated daily, and open to inspection on the **Forecasting** page.
+
+- **Predicts** demand per product, revenue per location, cash balance and customers who are overdue against their own buying rhythm.
+- **Models** a blend of moving-average, exponential-smoothing, damped-trend and intermittent-demand methods, with calendar effects fitted by ridge regression. Days lost to stock-outs are not read as zero demand.
+- **Prescribes** what to order, how much and from whom (safety stock for a chosen service level, lead times, stock already on order), what to move between stores, and what to discount or hold.
+- **Checks itself** on recent weeks that were not used to choose the models, against a simple 30-day average.
+- **Declines to guess.** The churn model is used only if it ranks unseen customers well enough; otherwise a transparent rule replaces it.
+
+Back-test on the bundled demo data (latest 8 weeks, error on 2-week totals, lower is better):
+
+| Forecast | This system | Simple 30-day average |
+|---|---|---|
+| Units per product | 11.2% | 12.1% |
+| Revenue per location | 14.6% | 14.6% |
+| Revenue, whole business | 8.4% | 7.1% |
+
+The demo data is generated, so these figures show that the method works end to end, not how accurate it would be for a real retailer. It holds one year of history, and price elasticity is a configurable assumption.
 
 ### Things you can ask
 
@@ -105,6 +125,7 @@ flowchart LR
 | Pricing | *What can we promote without going below our minimum margin?* |
 | Customers | *Which frequent buyers have not purchased in 90 days?* |
 | Finance | *Which supplier invoices are due in the next seven days?* |
+| Forecasting | *What will we run out of, and what should we order today?* |
 | Actions | *Prepare a transfer of 10 dinner sets from Colombo to Kandy* |
 
 ---
@@ -123,7 +144,7 @@ flowchart LR
 | **Customers and service** | Segments, retention, consent-aware campaigns, complaints, warranty and repair tickets |
 | **Finance** | Double-entry ledger, financial statements, bank reconciliation, fixed assets, receivables, payables |
 | **People** | Employees, roster, attendance, leave, payroll with EPF and ETF |
-| **Management** | Dashboards, daily briefing, branch comparison, reports, tasks, audit trail |
+| **Management** | Dashboards, daily briefing, forecasting, branch comparison, reports, tasks, audit trail |
 
 ---
 
@@ -135,8 +156,9 @@ flowchart LR
 | Selling without internet | Service worker, local sale queue and idempotent client references; conflicts held for review | [assets/js/pos.js](assets/js/pos.js), [sw.js](sw.js) |
 | A client that cannot be trusted | Prices, promotions, tax and limits recalculated on the server | [api/pos_checkout.php](api/pos_checkout.php) |
 | Books that always balance | Ledger derived idempotently from source documents, one journal entry per document | [includes/accounting.php](includes/accounting.php) |
+| Forecasts that can be trusted | Rolling-origin back-testing with separate model-selection and holdout windows | [includes/forecast/](includes/forecast/) |
 | Letting a model change business data | Typed tools, validation, approval lifecycle and double-execution protection | [includes/ai/agent.php](includes/ai/agent.php) |
-| Voice without exposing secrets | Server-minted ephemeral tokens; tool calls executed server-side | [api/ai.php](api/ai.php), [assets/js/copilot.js](assets/js/copilot.js) |
+| Voice that stays safe | Push-to-talk capture, server-side transcription and the same permission checks as typing | [api/ai.php](api/ai.php), [assets/js/copilot.js](assets/js/copilot.js) |
 | Revenue is not profit | Item cost snapshotted on every sale line, with weighted-average costing | [includes/functions.php](includes/functions.php), [includes/finance.php](includes/finance.php) |
 | Safe schema evolution | Idempotent migrations that can be re-run at any time | [database/migrate.php](database/migrate.php) |
 
@@ -149,13 +171,14 @@ flowchart LR
 | Backend | PHP 8.2, PDO |
 | Database | MariaDB 10.4 / MySQL |
 | Frontend | Vanilla JavaScript, custom CSS design system, SVG charts, Service Worker, Web Audio |
-| AI | Gemini 3 Flash (function calling), Gemini 3.1 Flash Live (voice), TencentDB Agent Memory |
+| AI | Gemini 3 Flash (function calling, speech transcription), TencentDB Agent Memory |
 | Runtime | Apache (XAMPP); Node.js 22.16+ for the optional memory service |
 
 ```
 ├── api/              JSON endpoints (POS, search, AI)
 ├── includes/         Domain engines: stock, commerce, procurement, finance, accounting, analytics
-│   └── ai/           Orchestrator, tools, background agents, memory, model client
+│   ├── ai/           Orchestrator, tools, background agents, memory, model client
+│   └── forecast/     Demand models, back-testing, recommendations
 ├── pos/ orders/ inventory/ purchase/ customers/ promotions/ service/ finance/ hr/ reports/
 ├── database/         Schema, migrations, installer, demo-data generator
 ├── memory-gateway/   Local long-term memory service
@@ -200,7 +223,8 @@ My focus is the whole path: understanding how a business actually runs, modellin
 
 | Strength | Evidence in this repository |
 |---|---|
-| **Agentic AI engineering** | Function calling, multi-agent workflows, human-in-the-loop approval, memory, real-time voice |
+| **Agentic AI engineering** | Function calling, multi-agent workflows, human-in-the-loop approval, memory, voice commands |
+| **Applied ML** | Time-series forecasting, back-testing, inventory optimisation, honest reporting of model limits |
 | **Full stack delivery** | Database to UI: schema, business engines, APIs, responsive interface, offline support |
 | **Domain thinking** | Retail rules such as reservations, goods receipt before stock, margin floors and invoice matching |
 | **Responsible AI** | Permission-aware tools, autonomy limits, audit trails, undo and secrets kept server-side |

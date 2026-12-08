@@ -40,7 +40,9 @@ body:not(.pos-page):not(.assistant-page) .main-content > * { flex-shrink: 0; }
 .ai-autonomy { width: max-content; max-width: 100%; }
 .ai-autonomy .ai-menu-list { left: 0; right: auto; }
 .ai-agent-btn { display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--border-strong); background: #fff; border-radius: 99px; padding: 4px 12px 4px 5px; cursor: pointer; font-size: 13.5px; font-weight: 700; color: var(--dark); max-width: 100%; white-space: nowrap; }
-.ai-pill { border: 1px solid var(--orange); color: var(--orange); border-radius: 99px; padding: 2px 9px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; }
+.ai-agent-btn [data-ai-autonomy-label] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 480px) { .ai-panel-title [data-ai-autonomy-label] { display: none; } }
+.ai-pill { flex: none; border: 1px solid var(--orange); color: var(--orange); border-radius: 99px; padding: 2px 9px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; }
 .ai-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--orange-soft); color: var(--orange); flex: none; }
 
 /* ---------- composer ---------- */
@@ -148,8 +150,12 @@ body:not(.has-ai-dock) .main-content > .page-end-spacer { flex-basis: var(--spac
 
 /* ---------- voice ---------- */
 .ai-voice { position: sticky; bottom: -6px; z-index: 5; display: flex; align-items: center; gap: 12px; background: #0F1F1E; color: #fff; border-radius: 99px; padding: 9px 10px 9px 12px; font-size: 13px; font-weight: 600; margin-top: 8px; }
-.ai-voice [data-voice-status] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-voice .ai-btn { background: #fff; color: #0F1F1E; border: 0; padding: 5px 12px; }
+.ai-voice { flex-wrap: wrap; border-radius: 26px; gap: 8px; }
+.ai-voice [data-voice-status] { flex: 1; min-width: 80px; line-height: 1.35; max-height: 2.7em; overflow: hidden; }
+.ai-voice .ai-btn { background: #fff; color: #0F1F1E; border: 0; padding: 7px 13px; }
+.ai-voice [data-voice-done] { background: var(--ai-grad); color: #fff; min-width: 92px; justify-content: center; }
+.ai-voice [data-voice-done]:disabled { opacity: .45; cursor: default; }
+.ai-voice:not([data-state="listening"]) .ai-orb { opacity: .45; box-shadow: none; }
 .ai-orb { width: 26px; height: 26px; border-radius: 50%; background: var(--ai-grad); flex: none; transform: scale(calc(.8 + var(--level, 0) * .6)); box-shadow: 0 0 calc(6px + var(--level, 0) * 22px) #0EA5E9; transition: transform .08s, box-shadow .08s; }
 
 /* ---------- full assistant page ---------- */
@@ -226,3 +232,16 @@ body:not(.has-ai-dock) .main-content > .page-end-spacer { flex-basis: var(--spac
 .pos-page .main-content > .page-end-spacer { flex-basis: 84px; }
 @media (min-width: 1025px) { .pos-page .ai-dock:not(.open) { width: min(460px, calc(100vw - var(--sidebar-w) - 32px)); } }
 @media print { .ai-dock { display: none !important; } }
+
+/* ---------- forecast charts ---------- */
+.fc-chart { position: relative; width: 100%; }
+.fc-chart svg { width: 100%; height: 260px; display: block; }
+.fc-chart .fc-actual { fill: none; stroke: var(--ink-2); stroke-width: 1.6; }
+.fc-chart .fc-line { fill: none; stroke: var(--orange); stroke-width: 2.4; }
+.fc-chart .fc-band { fill: var(--orange); opacity: .13; }
+.fc-chart .fc-today { stroke: var(--border-strong); stroke-dasharray: 4 4; }
+.fc-chart .fc-cursor { stroke: var(--text-muted); stroke-width: 1; }
+.fc-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.fc-legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.fc-legend .a::before { background: var(--ink-2); } .fc-legend .f::before { background: var(--orange); }
+.fc-legend .r::before { height: 10px; background: var(--orange); opacity: .18; }

@@ -163,6 +163,10 @@ $T('ai_insights', "$ID, `agent` VARCHAR(24) NOT NULL, `kind` VARCHAR(12) NOT NUL
 $T('ai_agent_runs', "$ID, `agent` VARCHAR(24) NOT NULL, `found` INT NOT NULL DEFAULT 0, `proposed` INT NOT NULL DEFAULT 0, `error` VARCHAR(255), `duration_ms` INT NOT NULL DEFAULT 0, $NOW, INDEX(`agent`,`created_at`)");
 $T('ai_memory', "$ID, `user_id` INT UNSIGNED NOT NULL, `kind` VARCHAR(8) NOT NULL, `content` VARCHAR(900) NOT NULL, $NOW, INDEX(`user_id`,`kind`)");
 
+// ---- Forecasts (recomputed daily by includes/forecast) -----------------------
+$T('forecasts', "`skey` VARCHAR(24) PRIMARY KEY, `daily` MEDIUMTEXT NOT NULL, `sigma` DOUBLE NOT NULL, `model` VARCHAR(80) NOT NULL, `shares` TEXT, `wape` DECIMAL(7,1) DEFAULT NULL, `base_wape` DECIMAL(7,1) DEFAULT NULL");
+$pdo->exec("INSERT IGNORE INTO settings (setting_key, setting_value) VALUES ('service_level', '95'), ('price_elasticity', '1.8'), ('holding_cost_pct', '2')");
+
 // ---- Chart of accounts --------------------------------------------------------
 $acc = $pdo->prepare('INSERT IGNORE INTO accounts (code, name, type, is_system) VALUES (?,?,?,1)');
 foreach ([['1000','Cash in hand','asset'],['1010','Bank','asset'],['1100','Accounts receivable','asset'],['1200','Inventory','asset'],['1500','Fixed assets','asset'],['1590','Accumulated depreciation','asset'],

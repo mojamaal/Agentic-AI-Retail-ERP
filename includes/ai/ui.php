@@ -18,7 +18,7 @@ function ai_autonomy_pill(): string
     return $h . '</div></div>';
 }
 
-/** Composer: attach, text, microphone (voice), send. */
+/** Composer: attach, text, microphone (voice command), send. */
 function ai_composer(string $placeholder): string
 {
     return '<form class="ai-composer" data-ai-form autocomplete="off">'
@@ -26,7 +26,7 @@ function ai_composer(string $placeholder): string
         . '<textarea data-ai-input rows="1" maxlength="4000" placeholder="' . e($placeholder) . '" aria-label="Message the copilot"></textarea>'
         . '<input type="file" data-ai-file accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" hidden>'
         . '<button type="button" class="ai-tool-btn" data-ai-attach title="Attach a document or image" aria-label="Attach file">' . icon('paperclip', 18) . '</button>'
-        . '<button type="button" class="ai-tool-btn" data-ai-voice title="Talk to the copilot" aria-label="Start voice conversation">' . icon('mic', 19) . '</button>'
+        . '<button type="button" class="ai-tool-btn" data-ai-voice title="Speak a command" aria-label="Speak a command">' . icon('mic', 19) . '</button>'
         . '<button type="submit" class="ai-send" aria-label="Send">' . icon('arrow-up', 20) . '</button></form>'
         . '<div class="ai-attachment" data-ai-attachment hidden></div>';
 }
@@ -47,7 +47,7 @@ function ai_client_config(): array
     if (can('inventory.view')) $s[] = 'Which products are running low?';
     $hour = (int) date('G');
     return ['api' => app_url('/api/ai.php'), 'assistant' => app_url('/assistant.php'), 'name' => APP_NAME, 'firstName' => explode(' ', $u['full_name'])[0],
-        'greeting' => $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening'), 'suggestions' => array_slice($s, 0, 4), 'autonomyLabels' => array_map(fn($l) => $l[0], ai_autonomy_labels()), 'live' => gemini_configured()];
+        'greeting' => $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening'), 'suggestions' => array_slice($s, 0, 4), 'autonomyLabels' => array_map(fn($l) => $l[0], ai_autonomy_labels()), 'serverVoice' => gemini_configured()];
 }
 
 /** The floating dock at the bottom centre of every page. */

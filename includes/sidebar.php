@@ -13,6 +13,7 @@ $sections = [
         ['/index.php', 'Dashboard', 'layout-grid', 'dashboard.view', ['/index.php']],
         ['/assistant.php', 'AI Assistant', 'sparkles', 'ai.use', ['/assistant.php']],
         ['/agents.php', 'AI Agents', 'bot', 'ai.use', ['/agents.php'], 'ai'],
+        ['/reports/forecast.php', 'Forecasting', 'line-chart', ['reports.view', 'inventory.view'], ['/reports/forecast.php']],
         ['/tasks.php', 'Tasks', 'list-todo', 'ai.use', ['/tasks.php']],
     ],
     'Sales' => [
@@ -39,7 +40,7 @@ $sections = [
         ['/finance/expenses.php', 'Finance', 'wallet', 'finance.view', ['/finance/expenses.php', '/finance/cashbook.php', '/finance/receivables', '/finance/payables', '/finance/expense_categories.php', '/finance/invoices.php', '/finance/reports']],
         ['/finance/accounting.php', 'Accounting', 'book-open', 'accounting.view', ['/finance/accounting.php']],
         ['/hr/index.php', 'People & Payroll', 'badge-check', 'hr.view', ['/hr/']],
-        ['/reports/index.php', 'Reports', 'bar-chart-3', 'reports.view', ['/reports/']],
+        ['/reports/index.php', 'Reports', 'bar-chart-3', 'reports.view', ['/reports/index.php', '/reports/sales.php', '/reports/products.php', '/reports/inventory.php', '/reports/tax.php', '/reports/branches.php', '/reports/insights.php']],
     ],
     'Administration' => [
         ['/branches.php', 'Branches', 'store', 'branches.manage', ['/branches.php']],

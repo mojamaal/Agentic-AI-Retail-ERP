@@ -1,4 +1,4 @@
-/* Calimax AI copilot — chat (dock + full page), approvals, attachments and voice. */
+/* Calimax AI copilot — chat (dock + full page), approvals, attachments and voice commands. */
 (function () {
   'use strict';
   const C = window.AI;
@@ -145,6 +145,7 @@
     }
     function setConv(c, isNew) { conv = c; if (opts.onConversation) opts.onConversation(c, isNew); }
     async function load(id) {
+      stopVoice();
       const seq = ++loadSeq;
       const r = await api('messages', { conversation_id: id });
       if (seq !== loadSeq) return;
@@ -169,6 +170,7 @@
       setConv(r.conversation, r.is_new);
       const el = add(message(r.message));
       thread.scrollTop = Math.max(0, el.offsetTop - 12);
+      return r.message.content;
     }
     function grow() { input.style.height = 'auto'; input.style.height = Math.min(140, input.scrollHeight) + 'px'; }
     input.addEventListener('input', grow);
@@ -185,159 +187,142 @@
       rd.readAsDataURL(f);
     });
     chip.addEventListener('click', (e) => { if (e.target.closest('button')) setAttachment(null); });
-    // ---- voice
+    // ---- voice command: record, turn into text, send like a typed message. Replies are always text.
     const micBtn = $('[data-ai-voice]', form);
-    function stopVoice() { if (voice) { voice.stop(); voice = null; } micBtn.classList.remove('live'); form.classList.remove('voice-on'); }
-    micBtn.addEventListener('click', async () => {
-      if (voice) return stopVoice();
+    function stopVoice() { if (voice) voice.cancel(); }
+    function startVoice() {
+      if (busy) return UI.toast('Wait for the reply to finish first.', 'error');
       if (opts.onActivity) opts.onActivity();
-      micBtn.classList.add('live'); form.classList.add('voice-on');
-      const status = add('<div class="ai-voice" role="status"><span class="ai-orb"></span><span data-voice-status>Connecting…</span><button type="button" class="ai-btn" data-voice-stop>End voice</button></div>');
-      const hooks = {
-        status: (t) => { const s = status.querySelector('[data-voice-status]'); if (s) s.textContent = t; },
-        level: (v) => status.style.setProperty('--level', Math.min(1, v * 4).toFixed(2)),
-        add: (html) => { const el = add(html); thread.appendChild(status); scroll(); return el; },
-        conv: () => (conv ? conv.id : 0),
-        setConv: (c, n) => setConv(c, n),
-        ended: (why) => { status.remove(); voice = null; micBtn.classList.remove('live'); form.classList.remove('voice-on'); if (why) UI.toast(why, 'error'); },
-        ask,
-      };
-      status.querySelector('[data-voice-stop]').addEventListener('click', stopVoice);
-      voice = Voice(hooks);
+      const bar = add('<div class="ai-voice" data-state="starting"><span class="ai-orb"></span><span data-voice-status role="status">Starting the microphone…</span><button type="button" class="ai-btn" data-voice-done disabled>' + icon('check', 15) + ' Done</button><button type="button" class="ai-btn" data-voice-cancel>Cancel</button></div>');
+      const done = bar.querySelector('[data-voice-done]');
+      const close = () => { bar.remove(); voice = null; micBtn.classList.remove('live'); };
+      done.addEventListener('click', () => { if (voice) voice.done(); });
+      bar.querySelector('[data-voice-cancel]').addEventListener('click', stopVoice);
+      voice = VoiceCommand({
+        state: (state, text) => {
+          bar.dataset.state = state;
+          bar.querySelector('[data-voice-status]').textContent = text;
+          done.disabled = state !== 'listening';
+          micBtn.classList.toggle('live', state === 'listening');
+          if (state === 'listening') done.focus({ preventScroll: true });
+          else bar.style.setProperty('--level', 0);
+        },
+        level: (v) => bar.style.setProperty('--level', Math.min(1, v * 4).toFixed(2)),
+        text: (words) => { close(); if (busy) { input.value = words; grow(); } else ask(words); },
+        end: (why) => { close(); if (why) UI.toast(why, 'error'); if (!thread.children.length) welcome(); },
+      });
+    }
+    micBtn.addEventListener('click', () => { if (voice) voice.done(); else startVoice(); });
+    // Space bar works like “Done” when you are not typing.
+    document.addEventListener('keydown', (e) => {
+      if (!voice || e.code !== 'Space' || e.repeat || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName) || !form.offsetParent) return;
+      e.preventDefault();
+      voice.done();
     });
     return { ask, load, reset, current: () => conv, focus: () => input.focus() };
   }
 
-  // ---------------------------------------------------------------- voice
-  /** Gemini Live (server issues a one-time token); falls back to browser speech when no key is set. */
-  function Voice(h) {
-    let ws = null, ctx = null, stream = null, node = null, playAt = 0, closed = false, recog = null;
-    const playing = new Set();
-    let said = '', heard = '', blocks = [], actions = [], userEl = null, botEl = null, saving = Promise.resolve();
+  // ---------------------------------------------------------------- voice command
+  const MAX_SECONDS = 60;
 
-    function cleanup() {
-      if (recog) { recog.onend = null; try { recog.abort(); } catch (e) { /* ignore */ } recog = null; }
-      if (window.speechSynthesis) speechSynthesis.cancel();
-      if (node) { node.disconnect(); node = null; }
+  /** 16 kHz mono WAV, base64 encoded. */
+  function wav(chunks) {
+    const n = chunks.reduce((a, c) => a + c.length, 0), bytes = new Uint8Array(44 + n * 2), v = new DataView(bytes.buffer);
+    const tag = (at, t) => { for (let i = 0; i < t.length; i++) bytes[at + i] = t.charCodeAt(i); };
+    tag(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); tag(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); tag(36, 'data'); v.setUint32(40, n * 2, true);
+    let at = 44;
+    chunks.forEach((c) => c.forEach((x) => { v.setInt16(at, x, true); at += 2; }));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  /**
+   * One spoken command. The microphone is open only until “Done”; background noise cannot end it.
+   * The server turns the recording into text; without an API key the browser's recognition is used.
+   */
+  function VoiceCommand(h) {
+    let ctx = null, stream = null, node = null, recog = null, limit = null, words = '', listening = false, closed = false;
+    const chunks = [];
+    const WORKLET = 'class P extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0][0];if(c){this.b.push(c.slice(0));this.n+=c.length;if(this.n>=sampleRate/10){const o=new Float32Array(this.n);let k=0;for(const x of this.b){o.set(x,k);k+=x.length}this.port.postMessage(o,[o.buffer]);this.b=[];this.n=0}}return true}}registerProcessor("cx-pcm",P)';
+
+    function release() {
+      clearTimeout(limit);
+      if (node) { node.port.onmessage = null; node.disconnect(); node = null; }
       if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
-      flushAudio();
       if (ctx) { ctx.close().catch(() => {}); ctx = null; }
-      if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch (e) { /* ignore */ } ws = null; }
+      if (recog) { recog.onend = null; recog.onerror = null; recog.onresult = null; try { recog.abort(); } catch (e) { /* ignore */ } recog = null; }
     }
-    function stop(why) { if (closed) return; closed = true; saveTurn(); cleanup(); h.ended(why || ''); }
-    function flushAudio() { playing.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } }); playing.clear(); playAt = 0; }
-
-    function saveTurn() {
-      if (!said.trim() && !heard.trim()) return;
-      const payload = { user_text: said.trim(), assistant_text: heard.trim(), blocks, actions };
-      said = ''; heard = ''; blocks = []; actions = []; userEl = null; botEl = null;
-      saving = saving.then(async () => { const had = h.conv(); const r = await api('voice_turn', Object.assign({ conversation_id: h.conv() }, payload)); if (r.ok && r.conversation) h.setConv(r.conversation, !had); });
+    function end(why) { if (closed) return; closed = true; release(); h.end(why || ''); }
+    function deliver(text) { if (closed) return; closed = true; release(); h.text(text); }
+    function ready(hint) {
+      listening = true;
+      limit = setTimeout(done, MAX_SECONDS * 1000);
+      h.state('listening', hint);
     }
 
-    function play(b64) {
-      const raw = atob(b64), n = raw.length >> 1, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) { let v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; ch[i] = v / 0x8000; }
-      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
-      playAt = Math.max(playAt, ctx.currentTime + 0.03); src.start(playAt); playAt += buf.duration;
-      playing.add(src); src.onended = () => { playing.delete(src); if (!playing.size) h.status('Listening…'); };
-      h.status('Speaking… (talk to interrupt)');
-    }
-
-    async function onMessage(ev) {
-      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
-      if (m.setupComplete) { await startMic(); return; }
-      const sc = m.serverContent;
-      if (sc) {
-        if (sc.interrupted) flushAudio();
-        if (sc.inputTranscription && sc.inputTranscription.text) {
-          said += sc.inputTranscription.text;
-          if (!userEl) userEl = h.add('<div class="ai-msg user">' + icon('mic', 13) + ' <span></span></div>');
-          userEl.querySelector('span').textContent = said;
-        }
-        if (sc.outputTranscription && sc.outputTranscription.text) {
-          heard += sc.outputTranscription.text;
-          if (!botEl) botEl = h.add('<div class="ai-msg bot"><span class="ai-msg-icon">' + icon('sparkles', 15) + '</span><div class="ai-msg-body"><div class="ai-text"></div></div></div>');
-          botEl.querySelector('.ai-text').textContent = heard;
-        }
-        ((sc.modelTurn && sc.modelTurn.parts) || []).forEach((p) => { if (p.inlineData && p.inlineData.data && ctx) play(p.inlineData.data); });
-        if (sc.turnComplete) saveTurn();
-      }
-      if (m.toolCall) {
-        const responses = [];
-        for (const fc of m.toolCall.functionCalls || []) {
-          h.status('Checking the ERP…');
-          const had = h.conv();
-          const r = await api('voice_tool', { name: fc.name, args: fc.args || {}, conversation_id: h.conv(), heard: said, page: pageContext() });
-          if (closed) return;
-          if (r.ok) {
-            h.setConv(r.conversation, !had);
-            blocks = blocks.concat(r.blocks || []); actions = actions.concat((r.actions || []).map((a) => a.id));
-            const html = (r.blocks || []).map(block).join('') + (r.actions || []).map(actionCard).join('');
-            if (html) h.add('<div class="ai-msg bot"><span class="ai-msg-icon">' + icon('database', 15) + '</span><div class="ai-msg-body">' + html + '</div></div>');
-          }
-          responses.push({ id: fc.id, name: fc.name, response: r.ok ? r.response : { error: r.error } });
-        }
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
-      }
-      if (m.goAway) h.status('The voice session is ending soon…');
-    }
-
-    async function startMic() {
-      const code = 'class P extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0][0];if(c){this.b.push(c.slice(0));this.n+=c.length;if(this.n>=sampleRate/10){const o=new Float32Array(this.n);let k=0;for(const x of this.b){o.set(x,k);k+=x.length}this.port.postMessage(o,[o.buffer]);this.b=[];this.n=0}}return true}}registerProcessor("cx-pcm",P)';
-      const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    async function record() {
+      if (!navigator.mediaDevices) return end('The microphone is only available on https or localhost.');
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true } });
+        if (closed) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+        await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      } catch (e) { return end('Microphone access was blocked. Allow it in the browser and try again.'); }
       if (closed) return;
-      const source = ctx.createMediaStreamSource(stream);
       node = new AudioWorkletNode(ctx, 'cx-pcm');
+      const rate = ctx.sampleRate;
       node.port.onmessage = (e) => {
-        if (!ws || ws.readyState !== 1) return;
-        const f = e.data, ratio = ctx.sampleRate / 16000, n = Math.floor(f.length / ratio), pcm = new Int16Array(n);
+        const f = e.data, ratio = rate / 16000, n = Math.floor(f.length / ratio), pcm = new Int16Array(n);
         let sum = 0;
         for (let i = 0; i < n; i++) { const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)); let s = 0; for (let j = a; j < b && j < f.length; j++) s += f[j]; s = Math.max(-1, Math.min(1, s / (b - a))); sum += s * s; pcm[i] = s * 0x7fff; }
-        h.level(Math.sqrt(sum / Math.max(1, n)));
-        const bytes = new Uint8Array(pcm.buffer); let bin = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } }));
+        chunks.push(pcm);
+        if (listening) h.level(Math.sqrt(sum / Math.max(1, n)));
       };
-      source.connect(node);
-      h.status('Listening…');
+      ctx.createMediaStreamSource(stream).connect(node);
+      ready('Listening… press “Done” when you finish');
     }
 
-    /** No API key: dictate with the browser's speech recognition and read the answer aloud. */
-    function browserVoice() {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return stop('Voice needs a Gemini API key, or a browser with speech recognition (Chrome or Edge).');
-      recog = new SR(); recog.lang = 'en-GB'; recog.interimResults = true;
-      let finalText = '';
-      recog.onresult = (e) => { finalText = Array.from(e.results).map((r) => r[0].transcript).join(''); h.status('Heard: ' + finalText); };
-      recog.onerror = (e) => { if (e.error !== 'no-speech') stop(e.error === 'not-allowed' ? 'Microphone access was blocked.' : 'Voice recognition failed (' + e.error + ').'); };
-      recog.onend = async () => {
-        if (closed) return;
-        closed = true; recog = null; h.ended('');
-        if (!finalText) return;
-        await h.ask(finalText);
-        const last = Array.from(document.querySelectorAll('.ai-msg.bot .ai-text')).pop();
-        if (last && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(last.innerText.slice(0, 420)));
-      };
-      h.status('Basic voice: speak your question…'); recog.start();
-    }
-
-    (async () => {
-      const r = await api('voice_session', { conversation_id: h.conv(), page: pageContext() });
+    async function transcribe() {
+      const audio = wav(chunks);
+      release();
+      const r = await api('transcribe', { audio });
       if (closed) return;
-      if (!r.ok) return stop(r.error);
-      if (r.mode === 'browser') return browserVoice();
-      if (!navigator.mediaDevices) return stop('The microphone is only available on https or localhost.');
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
-      catch (e) { return stop('Microphone access was blocked. Allow it in the browser and try again.'); }
-      if (closed) return cleanup();
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ws = new WebSocket(r.url);
-      ws.onopen = () => ws.send(JSON.stringify({ setup: r.setup }));
-      ws.onmessage = onMessage;
-      ws.onclose = (e) => stop(e.code === 1000 ? '' : 'Voice session closed' + (e.reason ? ': ' + e.reason : '.'));
-    })();
-    return { stop: () => stop('') };
+      if (!r.ok) return end(r.error);
+      if (!r.text) return end('I did not catch anything. Press the microphone to try again.');
+      deliver(r.text);
+    }
+
+    function dictate() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return end('Voice needs a Gemini API key, or a browser with speech recognition (Chrome or Edge).');
+      const start = () => {
+        const before = words;
+        recog = new SR(); recog.lang = 'en-GB'; recog.continuous = true; recog.interimResults = true;
+        recog.onresult = (e) => { words = (before + ' ' + Array.from(e.results).map((r) => r[0].transcript).join('')).trim(); if (listening) h.state('listening', 'Heard: ' + words); };
+        recog.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') end(e.error === 'not-allowed' ? 'Microphone access was blocked.' : 'Voice recognition failed (' + e.error + ').'); };
+        // Browsers stop on silence: carry on listening until the button is pressed.
+        recog.onend = () => { if (closed) return; if (listening) start(); else if (words) deliver(words); else end('I did not catch anything. Press the microphone to try again.'); };
+        recog.start();
+      };
+      ready('Listening… press “Done” when you finish');
+      start();
+    }
+
+    function done() {
+      if (!listening) return;
+      listening = false;
+      clearTimeout(limit);
+      h.state('writing', 'Writing down what you said…');
+      if (recog) recog.stop();
+      else setTimeout(() => { if (!closed) transcribe(); }, 350);   // keep recording a moment so the last word is not clipped
+    }
+
+    if (C.serverVoice) record(); else dictate();
+    return { done, cancel: () => end('') };
   }
 
   window.CalimaxAI = { api, Chat, actionCard, md };

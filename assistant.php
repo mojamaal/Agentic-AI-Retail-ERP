@@ -40,7 +40,7 @@ require __DIR__ . '/includes/header.php';
     <div class="ai-thread as-thread" data-ai-thread aria-live="polite"></div>
     <div class="as-composer">
       <?= ai_composer('Ask ' . APP_NAME . ' to find, analyse, reorder, transfer, promote or follow up…') ?>
-      <div class="as-disclaimer"><?= e(APP_NAME) ?> shows you every change before it happens (unless you allow it to act), and everything it does is logged. It can make mistakes — check important details.<?= gemini_configured() ? '' : ' <strong>Basic mode:</strong> add a Gemini API key for full conversation and live voice.' ?></div>
+      <div class="as-disclaimer"><?= e(APP_NAME) ?> shows you every change before it happens (unless you allow it to act), and everything it does is logged. It can make mistakes — check important details.<?= gemini_configured() ? '' : ' <strong>Basic mode:</strong> add a Gemini API key for full conversation and more accurate voice commands.' ?></div>
     </div>
   </section>
 </div>

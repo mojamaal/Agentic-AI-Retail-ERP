@@ -49,8 +49,6 @@ define('LOGIN_LOCKOUT_MINUTES', 15);
 // ---- AI copilot -----------------------------------------------------------
 define('GEMINI_API_KEY', env('GEMINI_API_KEY'));
 define('GEMINI_MODEL', env('GEMINI_MODEL', 'gemini-3-flash-preview'));
-define('GEMINI_LIVE_MODEL', env('GEMINI_LIVE_MODEL', 'gemini-3.1-flash-live-preview'));
-define('GEMINI_LIVE_VOICE', env('GEMINI_LIVE_VOICE', 'Kore'));
 define('GEMINI_BASE_URL', rtrim(env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'), '/'));
 define('TDAI_MEMORY_URL', rtrim(env('TDAI_MEMORY_URL'), '/'));   // TencentDB Agent Memory gateway
 define('TDAI_GATEWAY_API_KEY', env('TDAI_GATEWAY_API_KEY'));

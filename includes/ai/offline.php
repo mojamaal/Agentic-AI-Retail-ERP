@@ -31,6 +31,13 @@ function offline_route(string $text): ?array
     if (preg_match('/^(?:please )?remember(?: that)?\s+(.+)/u', $t)) return ['remember', ['fact' => trim(preg_replace('/^(?:please )?remember(?: that)?\s+/i', '', $text))]];
     if (preg_match('/\b(inv-?\d+|[a-z]{3}-inv-\d+)\b/', $t, $m) && $has('return|refund|exchange|warranty')) return ['return_eligibility', ['invoice_number' => strtoupper($m[1])]];
     if ($has('briefing|needs? (my )?attention|what.*(issues|should i do)')) return ['daily_briefing', []];
+    if ($has('how (accurate|reliable)|forecast accuracy')) return ['forecast_accuracy', []];
+    if ($has('cash') && $has('forecast|predict|project|next|will')) return ['forecast_cashflow', []];
+    if ($has('churn|going to leave|likely to (leave|stop)|not (come|coming) back')) return ['churn_risk', []];
+    if ($has('what should (we|i) do|recommend|priorit')) return ['recommended_actions', $B];
+    if ($has('what (should|do) (we|i) (need to )?order|reorder plan')) return ['reorder_recommendations', $B];
+    if ($has('forecast|predict|will (we )?sell|expect') && $has('revenue|sales|turnover') && !preg_match('/(?:of|for) (?!the next|next)[a-z0-9]/', $t)) return ['forecast_sales', $B + ['days' => $days ?: 30]];
+    if ($has('forecast|predict|will (we )?sell|demand')) { $p = preg_match('/(?:sell|of|for) (?:the )?(?!next)([a-z0-9][a-z0-9 \-"]{3,}?)(?: in | over | next|\?|$)/', $t, $m) ? trim($m[1]) : ''; return ['forecast_demand', $B + ['days' => $days ?: 14] + ($p !== '' && search_variants($p) ? ['product' => $p] : [])]; }
     if ($has('running out|run out|stock.?out|reorder|at risk|replenish')) return preg_match('/(?:order|replenish|reorder)\s+(?:more\s+)?(?!this|next|soon|list)([a-z0-9 \-]{4,})/', $t, $m) && !$has('which|what') ? ['replenishment_plan', ['product' => trim($m[1], ' ?')]] : ['stockout_risk', ['days' => $days ?: 7] + $B];
     if ($has('fulfil|no stock.*(order|collect)|collect(ion)? in') && preg_match('/\b([a-z]*-?ord-\d+)\b/', $t, $m)) return ['fulfilment_options', ['order_number' => strtoupper($m[1])]];
     if ($has('out of stock.*(available|but)|excess stock|transfer|redistribut')) return ['transfer_opportunities', $branch ? ['to_branch' => $branch] : []];

@@ -42,7 +42,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 <title>Sign in · <?= e(APP_NAME) ?></title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/style.css')) ?>?v=7">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=7">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=12">
 </head>
 <body>
 <div class="auth-shell">

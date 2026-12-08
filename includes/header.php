@@ -70,7 +70,7 @@ $notifCount = count($notifications);
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="<?= e(app_url('/assets/vendor/lucide.min.js')) ?>" defer></script>
 <link rel="stylesheet" href="<?= e(app_url('/assets/css/style.css')) ?>?v=7">
-<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=7">
+<link rel="stylesheet" href="<?= e(app_url('/assets/css/ai.css')) ?>?v=12">
 <link rel="manifest" href="<?= e(app_url('/manifest.webmanifest')) ?>">
 <meta name="theme-color" content="#0F766E">
 <script>window.APP = { url: <?= json_encode(app_url('')) ?>, csrf: <?= json_encode(csrf_token()) ?>, currency: <?= json_encode(setting('currency_symbol', 'Rs.')) ?> };</script>

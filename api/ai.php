@@ -2,7 +2,7 @@
 /**
  * Copilot API (JSON, POST, CSRF-protected). Every call runs as the signed-in user.
  * ops: chat, conversations, messages, rename, pin, delete, forget, autonomy,
- *      approve, reject, undo, voice_session, voice_tool, voice_turn
+ *      approve, reject, undo, transcribe
  */
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/ai/agent.php';
@@ -93,47 +93,14 @@ try {
         case 'reject':  out(['ok' => true, 'action' => ai_reject((int) ($in['action_id'] ?? 0))]);
         case 'undo':    out(['ok' => true, 'action' => ai_undo((int) ($in['action_id'] ?? 0))]);
 
-        // ---------------- Voice (Gemini Live API) ----------------
-        case 'voice_session':
-            throttle('voice', 8);
-            if (!gemini_configured()) out(['ok' => true, 'mode' => 'browser']);
-            $token = gemini_live_token();
-            $conv = $cid ? ai_conversation($cid) : null;
-            $history = $conv ? implode("\n", array_map(fn($m) => ($m['role'] === 'user' ? 'User: ' : 'Assistant: ') . mb_substr($m['content'], 0, 400), array_slice(ai_messages($cid), -8))) : '';
-            $system = ai_system_prompt($page, memory_recall($uid, $history ?: 'preferences and recent work'), true) . ($history ? "\nEarlier in this chat:\n$history\n" : '');
-            $setup = [
-                'model' => 'models/' . GEMINI_LIVE_MODEL,
-                'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => GEMINI_LIVE_VOICE]]], 'thinkingConfig' => ['thinkingLevel' => 'minimal']],
-                'systemInstruction' => ['parts' => [['text' => $system]]],
-                'tools' => [['functionDeclarations' => ai_declarations(ai_tools_for_user())]],
-                'inputAudioTranscription' => new stdClass(),
-                'outputAudioTranscription' => new stdClass(),
-            ];
-            out(['ok' => true, 'mode' => 'live', 'url' => 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=' . rawurlencode($token), 'setup' => $setup]);
-
-        case 'voice_tool':
-            throttle('voice_tool', 40);
-            $name = (string) ($in['name'] ?? '');
-            $conv = $cid ? ai_conversation($cid) : null;
-            if (!$conv) $conv = ai_conversation_create('Voice: ' . (trim((string) ($in['heard'] ?? '')) ?: 'conversation'));
-            $turn = ['steps' => [], 'blocks' => [], 'actions' => [], 'summaries' => []];
-            $result = ai_call_tool($name, is_array($in['args'] ?? null) ? $in['args'] : [], (int) $conv['id'], $turn);
-            out(['ok' => true, 'conversation' => $conv, 'response' => (object) $result, 'blocks' => $turn['blocks'], 'steps' => $turn['steps'], 'actions' => array_map('ai_action_view', $turn['actions'])]);
-
-        case 'voice_turn':
-            $said = mb_substr(trim((string) ($in['user_text'] ?? '')), 0, 4000);
-            $reply = mb_substr(trim((string) ($in['assistant_text'] ?? '')), 0, 8000);
-            if ($said === '' && $reply === '') out(['ok' => true]);
-            $conv = $cid ? ai_conversation($cid) : null;
-            if (!$conv) $conv = ai_conversation_create($said ?: 'Voice conversation');
-            $id = (int) $conv['id'];
-            if ($said !== '') ai_message_add($id, 'user', $said, ['mode' => 'voice']);
-            // Only actions that belong to this user's conversation may be attached to the message.
-            $acts = array_values(array_filter(array_map('intval', (array) ($in['actions'] ?? [])), fn($x) => ($a = ai_action($x)) && (int) $a['conversation_id'] === $id));
-            $blocks = array_slice(array_filter((array) ($in['blocks'] ?? []), 'is_array'), 0, 8);
-            ai_message_add($id, 'assistant', $reply ?: '(voice reply)', ['mode' => 'voice', 'actions' => $acts, 'blocks' => $blocks]);
-            if ($said !== '') memory_capture($uid, $id, $said, $reply);
-            out(['ok' => true, 'conversation' => ai_conversation($id)]);
+        // ---------------- Voice commands: speech in, text out ----------------
+        case 'transcribe':
+            throttle('voice', 20);
+            $audio = base64_decode((string) ($in['audio'] ?? ''), true);
+            // A minute of 16 kHz mono WAV is just under 2 MB.
+            if ($audio === false || strlen($audio) < 3000 || strlen($audio) > 2_100_000 || !str_starts_with($audio, 'RIFF')) out(['ok' => false, 'error' => 'That recording could not be used. Try again, up to a minute long.'], 422);
+            session_write_close();
+            out(['ok' => true, 'text' => mb_substr(gemini_transcribe($audio, array_column(branches_all(), 'name')), 0, 4000)]);
 
         default: out(['ok' => false, 'error' => 'Unknown operation.'], 400);
     }

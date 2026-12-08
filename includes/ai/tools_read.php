@@ -404,3 +404,84 @@ $r('daily_briefing', 'orchestrator', 'ai.use', 'Current issues and opportunities
         $rows = open_insights(14);
         return res($rows, $rows ? "Today's briefing:\n\n" . implode("\n", array_map(fn($x) => '- ' . ($x['kind'] === 'opportunity' ? '💡' : '⚠️') . " **{$x['title']}** — {$x['detail']}", $rows)) : 'Nothing needs your attention right now.');
     });
+
+// ---------------- Forecasting (predictive and prescriptive) ----------------
+require_once __DIR__ . '/../forecast/prescribe.php';
+$fcNote = function (): string { $m = fc_meta(); return $m ? 'Forecast from sales up to ' . fmt_date($m['asof']) . '. Typical error on unseen 2-week windows: ' . $m['products']['wape'] . '% for product units, ' . $m['revenue']['wape'] . '% for location revenue.' : ''; };
+
+$r('forecast_demand', 'inventory', ['inventory.view', 'reports.view'], 'PREDICT future unit sales of one product (or the top products) over the next N days, with a likely range and the date it is expected to run out. Use for any "how many will we sell", "forecast", "next week/month" question about products.',
+    $B + ['product' => ['string', 'Product name or SKU; omit for the biggest sellers'], 'days' => ['integer', 'Horizon, default 14, max 60']],
+    function (array $a) use ($fcNote) {
+        if (!fc_ensure()) throw new ToolError('There is not enough sales history to forecast.');
+        $days = max(1, min(60, a_int($a, 'days', 14))); $br = scope_branch($a, 'branch', true);
+        $pos = array_column(stock_position($br), null, 'variant_id');
+        $ids = a_str($a, 'product') !== '' ? [(int) find_variant(a_str($a, 'product'))['variant_id']] : array_keys($pos);
+        $out = [];
+        foreach ($ids as $id) {
+            $f = fc_demand((int) $id, $br, $days); if (!$f || !isset($pos[$id])) continue;
+            $s = $pos[$id]; $long = fc_demand((int) $id, $br, 60);
+            $day = fc_stockout_day($long['daily'], max(0, (float) $s['available']), (float) $s['incoming'], $s['eta']);
+            $out[] = ['product' => $s['product'], 'expected' => round($f['units']), 'low' => floor($f['low']), 'high' => ceil($f['high']), 'available' => (int) $s['available'], 'incoming' => (int) $s['incoming'], 'runs_out' => $day === null ? null : date('Y-m-d', strtotime("+$day days")), 'daily' => $f['daily'], 'typical_error_pct' => $f['wape'], 'method' => $f['model']];
+        }
+        if (!$out) throw new ToolError('No forecast is available for that product.');
+        usort($out, fn($x, $y) => $y['expected'] <=> $x['expected']); $out = array_slice($out, 0, 15);
+        $blocks = [];
+        if (count($out) === 1) { $d = $out[0]['daily']; $blocks[] = b_chart($out[0]['product'] . ': expected units per day', array_map(fn($i) => date('j M', strtotime("+$i days")), array_keys($d)), array_map(fn($v) => round($v, 1), $d), 'int'); }
+        $blocks[] = b_table("Demand forecast · next $days days", $out, ['product' => 'Product', 'expected' => ['Expected', 'int'], 'low' => ['Low', 'int'], 'high' => ['High', 'int'], 'available' => ['Available', 'int'], 'incoming' => ['On order', 'int'], 'runs_out' => ['Runs out', 'date']], '/reports/forecast.php?tab=products');
+        $data = array_map(fn($x) => array_diff_key($x, ['daily' => 1]), $out);
+        return res(['horizon_days' => $days, 'forecasts' => $data, 'note' => $fcNote()], "Expected sales in the next $days days" . ($br ? ' at ' . branch_row($br)['name'] : '') . ":\n\n" . list_names($data, 'product', fn($x) => '**' . $x['expected'] . '** units (likely ' . $x['low'] . '–' . $x['high'] . '), ' . $x['available'] . ' available' . ($x['runs_out'] ? ', runs out about ' . fmt_date($x['runs_out']) : '')) . "\n\n" . $fcNote(), $blocks);
+    });
+
+$r('forecast_sales', 'sales', 'reports.view', 'PREDICT revenue for the next N days for the business and each location, with likely ranges.', $B + ['days' => ['integer', 'Default 30, max 60']],
+    function (array $a) use ($fcNote) {
+        if (!fc_ensure()) throw new ToolError('There is not enough sales history to forecast.');
+        $days = max(1, min(60, a_int($a, 'days', 30))); $br = scope_branch($a);
+        $main = fc_revenue($br ?? 0, $days);
+        if (!$main) throw new ToolError('No revenue forecast for that location.');
+        $rows = [];
+        foreach ($br ? [$br => branch_row($br)] : accessible_branches() as $id => $b) { $x = fc_revenue($id, $days); if ($x) $rows[] = ['location' => $b['name'], 'expected' => round($x['total']), 'low' => round($x['low']), 'high' => round($x['high'])]; }
+        return res(['days' => $days, 'total' => round($main['total']), 'low' => round($main['low']), 'high' => round($main['high']), 'locations' => $rows, 'note' => $fcNote()], "Expected revenue for the next $days days: **" . money($main['total']) . '** (likely ' . money($main['low']) . ' – ' . money($main['high']) . ").\n\n" . list_names($rows, 'location', fn($x) => money($x['expected'])) . "\n\n" . $fcNote(),
+            [b_chart('Expected daily revenue', array_map(fn($d) => date('j M', strtotime($d)), $main['dates']), array_map('round', $main['daily'])), b_table("Revenue forecast · $days days", $rows, ['location' => 'Location', 'expected' => ['Expected', 'money'], 'low' => ['Low', 'money'], 'high' => ['High', 'money']], '/reports/forecast.php?tab=sales')]);
+    });
+
+$r('recommended_actions', 'orchestrator', ['inventory.view', 'reports.view'], 'PRESCRIBE what to do next: a ranked list of orders, transfers, markdowns and cash actions derived from the forecasts. Use for "what should we do", "recommendations", "priorities".', $B,
+    function (array $a) use ($fcNote) {
+        $rows = recommended_actions(scope_branch($a), 12);
+        return res(['actions' => $rows, 'note' => $fcNote()], $rows ? "Recommended actions:\n\n" . implode("\n", array_map(fn($x) => '- **' . $x['action'] . '** (' . ($x['when'] === 'Order today' ? 'today' : strtolower($x['when'])) . ') — ' . $x['why'], array_slice($rows, 0, 8))) : 'Nothing needs doing: stock and cash look healthy against the forecast.',
+            [b_table('Recommended actions', $rows, ['when' => 'When', 'area' => 'Area', 'action' => 'Do this', 'impact' => ['At stake', 'money']], '/reports/forecast.php')]);
+    });
+
+$r('reorder_recommendations', 'procurement', ['purchase.manage', 'requisitions.create', 'inventory.view'], 'PRESCRIBE what to order, how much, from which supplier and by when, using forecast demand, safety stock and lead times. Buying is central, so the plan covers the whole business.', [],
+    function () {
+        $rows = strip_cost(reorder_plan(null, 25));
+        foreach ($rows as &$x) $x['risk_pct'] = round($x['stockout_risk'] * 100);
+        unset($x);
+        return res(['service_level_pct' => setting('service_level', '95'), 'orders' => $rows], $rows ? "Reorder plan:\n\n" . list_names($rows, 'product', fn($x) => 'order **' . $x['quantity'] . '** from ' . ($x['supplier'] ?? 'a supplier') . ' (' . strtolower($x['urgency']) . ($x['stockout_date'] ? ', runs out ' . fmt_date($x['stockout_date']) : '') . ', ' . $x['risk_pct'] . '% risk before delivery)') : 'Nothing needs ordering.',
+            [b_table('Reorder plan', $rows, ['product' => 'Product', 'urgency' => 'When', 'quantity' => ['Order', 'int'], 'supplier' => 'Supplier', 'stockout_date' => ['Runs out', 'date'], 'risk_pct' => ['Risk', 'pct']], '/reports/forecast.php?tab=reorder')]);
+    });
+
+$r('forecast_cashflow', 'finance', 'finance.view', 'PREDICT the cash and bank balance for the coming weeks from forecast sales, supplier invoices, open orders, payroll and expenses.', ['days' => ['integer', 'Default 45']],
+    function (array $a) {
+        $c = cashflow_forecast(max(7, min(75, a_int($a, 'days', 45))));
+        if (!$c) throw new ToolError('Not enough data to project cash flow.');
+        $data = array_diff_key($c, ['series' => 1]);
+        return res($data, "**{$c['advice']}**\n\n- Today: " . money($c['opening']) . "\n- Lowest: " . money($c['lowest']) . ' on ' . fmt_date($c['lowest_date']) . "\n- After {$c['days']} days: " . money($c['closing']) . "\n\nAssumptions: {$c['assumptions']}",
+            [b_chart('Projected balance', array_map(fn($x) => date('j M', strtotime($x['date'])), $c['series']), array_column($c['series'], 'balance'))]);
+    });
+
+$r('churn_risk', 'customer', ['customers.view', 'marketing.manage'], 'PREDICT which customers are at risk of not returning, ranked by value, and how reliable the method is.', [],
+    function () {
+        $m = churn_model(25);
+        $how = $m['method'] === 'model' ? "Predicted by a model (ranking quality AUC {$m['auc']})." : 'The statistical churn model is not reliable on this data yet, so these are customers well overdue against their own buying rhythm (a rule, not a prediction).';
+        return res(['method' => $m['method'], 'auc' => $m['auc'], 'explanation' => $how, 'customers' => $m['customers']], $m['customers'] ? "$how\n\n" . list_names($m['customers'], 'name', fn($x) => 'quiet ' . $x['days_quiet'] . ' days (usually every ' . $x['usual_gap_days'] . '), about ' . money($x['value_at_risk']) . ' a quarter') : 'No customers look at risk.',
+            [b_table('Customers at risk', $m['customers'], ['name' => 'Customer', 'phone' => 'Phone', 'days_quiet' => ['Days quiet', 'int'], 'usual_gap_days' => ['Usual gap', 'int'], 'value_at_risk' => ['Quarterly value', 'money']], '/reports/forecast.php?tab=customers')]);
+    });
+
+$r('forecast_accuracy', 'orchestrator', ['reports.view', 'inventory.view'], 'How accurate the forecasting models have been in back-tests, compared with a simple average.', [],
+    function () {
+        $m = fc_ensure(); if (!$m) throw new ToolError('No forecasts yet.');
+        $all = fc_revenue(0, 14);
+        $whole = $all && $all['wape'] !== null ? "\n- Whole-business revenue: {$all['wape']}% vs {$all['baseline_wape']}%" . ($all['wape'] > $all['baseline_wape'] ? ' (the simple average did better here).' : '.') : '';
+        if ($whole) $m['whole_business_revenue'] = ['wape' => $all['wape'], 'baseline_wape' => $all['baseline_wape']];
+        return res($m, "Back-test on the latest 8 weeks (not used to choose models):\n\n- Product units: {$m['products']['wape']}% error vs {$m['products']['baseline_wape']}% for a simple 30-day average; actual inside the 80% range {$m['products']['coverage80']}% of the time.\n- Location revenue: {$m['revenue']['wape']}% vs {$m['revenue']['baseline_wape']}%; inside range {$m['revenue']['coverage80']}%.$whole\n\nOnly one year of history, so seasonal peaks are less certain.");
+    });

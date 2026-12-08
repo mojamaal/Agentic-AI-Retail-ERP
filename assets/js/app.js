@@ -214,5 +214,46 @@
     document.addEventListener('click', (e) => { if (e.target !== input && !box.contains(e.target)) box.hidden = true; });
   }
 
+  // ---- Forecast chart: actual line, forecast line and likely range ---------
+  // <div class="fc-chart" data-forecast='{"labels":[],"actual":[],"forecast":[],"low":[],"high":[],"money":true}'></div>
+  function drawForecast(wrap) {
+    let c; try { c = JSON.parse(wrap.getAttribute('data-forecast')); } catch (e) { return; }
+    const n = c.labels.length, split = c.actual.length;
+    if (!n) return;
+    const W = wrap.clientWidth || 700, H = 260, L = 52, B = 24, T = 8;
+    const all = c.actual.concat(c.forecast, c.high || []).filter((v) => v !== null);
+    const max = niceMax(Math.max(...all, 0)), min = Math.min(0, ...all);
+    const x = (i) => L + (W - L - 8) * (n === 1 ? 0 : i / (n - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min || 1));
+    const line = (vals, off, cls) => vals.length ? '<path class="' + cls + '" d="' + vals.map((v, i) => v === null ? '' : (i && vals[i - 1] !== null ? 'L' : 'M') + x(i + off).toFixed(1) + ',' + y(v).toFixed(1)).join('') + '"/>' : '';
+    const label = (s) => new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(c.title || 'Forecast') + '">';
+    for (let i = 0; i <= 4; i++) { const v = min + (max - min) * i / 4; s += '<line class="grid-line" x1="' + L + '" x2="' + (W - 8) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="axis-label" x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + compact(v) + '</text>'; }
+    if (c.high && c.high.length) s += '<path class="fc-band" d="' + c.high.map((v, i) => (i ? 'L' : 'M') + x(i + split) + ',' + y(v)).join('') + c.low.map((v, i) => 'L' + x(c.low.length - 1 - i + split) + ',' + y(c.low[c.low.length - 1 - i])).join('') + 'Z"/>';
+    s += line(c.actual, 0, 'fc-actual') + line(c.forecast, split, 'fc-line');
+    if (split && split < n) s += '<line class="fc-today" x1="' + x(split) + '" x2="' + x(split) + '" y1="' + T + '" y2="' + (H - B) + '"/>';
+    const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 70))));
+    for (let i = 0; i < n; i += every) if (x(i) <= W - 28) s += '<text class="axis-label" x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + label(c.labels[i]) + '</text>';
+    s += '<line class="fc-cursor" y1="' + T + '" y2="' + (H - B) + '" x1="-10" x2="-10"/></svg><div class="chart-tip" hidden></div>';
+    wrap.innerHTML = s;
+    const tip = wrap.querySelector('.chart-tip'), cursor = wrap.querySelector('.fc-cursor'), svg = wrap.querySelector('svg');
+    const fmt = (v) => c.money ? money(v) : (Math.round(v * 10) / 10).toLocaleString();
+    svg.addEventListener('mousemove', (e) => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - 8) * (n - 1))));
+      const f = i - split, past = i < split;
+      cursor.setAttribute('x1', x(i)); cursor.setAttribute('x2', x(i));
+      const v = past ? c.actual[i] : c.forecast[f];
+      tip.innerHTML = '<div>' + label(c.labels[i]) + (past ? '' : ' · forecast') + '</div><div class="ct-v">' + (v === null ? 'No sales recorded' : fmt(v)) + '</div>' + (!past && c.high && c.high.length ? '<div>' + fmt(c.low[f]) + ' – ' + fmt(c.high[f]) + '</div>' : '');
+      tip.style.left = Math.max(70, Math.min(r.width - 70, x(i) * r.width / W)) + 'px';
+      tip.style.top = (y(v === null ? 0 : v) * r.height / H) + 'px';
+      tip.hidden = false;
+    });
+    svg.addEventListener('mouseleave', () => { tip.hidden = true; cursor.setAttribute('x1', -10); cursor.setAttribute('x2', -10); });
+  }
+  const drawForecasts = () => document.querySelectorAll('[data-forecast]').forEach(drawForecast);
+  document.addEventListener('DOMContentLoaded', drawForecasts);
+  let ft; window.addEventListener('resize', () => { clearTimeout(ft); ft = setTimeout(drawForecasts, 150); });
+
   window.CalimaxUI = { toast, esc, money, refreshIcons, variantPicker, drawAllCharts };
 })();

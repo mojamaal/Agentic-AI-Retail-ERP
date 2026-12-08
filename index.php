@@ -67,6 +67,14 @@ page_header($greeting . ', ' . explode(' ', current_user()['full_name'])[0], 'He
   <?php if (!$__brief): ?><div class="text-muted">Nothing needs your attention right now.</div><?php endif; ?>
 </div>
 <?php endif; ?>
+<?php if (can_any(['reports.view', 'inventory.view'])):
+    require_once __DIR__ . '/includes/forecast/prescribe.php';
+    fc_ensure(); $__f = fc_revenue(current_branch_id() ?? 0, 30); $__todo = recommended_actions(current_branch_id(), 3);
+    if ($__f): ?>
+<div class="card mb-4"><div class="card-head"><div><h3><?= icon('line-chart', 17) ?> Looking ahead</h3><div class="sub">Next 30 days: <strong><?= format_money_short($__f['total']) ?></strong> expected (likely <?= format_money_short($__f['low']) ?> – <?= format_money_short($__f['high']) ?>)</div></div><a class="btn btn-secondary btn-sm" href="<?= e(app_url('/reports/forecast.php')) ?>">Open forecasting</a></div>
+  <div class="list-rows"><?php foreach ($__todo as $__t): ?><a href="<?= e(app_url('/reports/forecast.php')) ?>"><span><strong><?= e($__t['action']) ?></strong><div class="cell-sub"><?= e($__t['why']) ?></div></span><span class="badge badge-<?= $__t['when'] === 'Order today' ? 'error' : 'warning' ?>"><?= e($__t['when'] === 'Order today' ? 'Today' : $__t['when']) ?></span></a><?php endforeach; ?></div>
+</div>
+<?php endif; endif; ?>
 <div class="card tight mb-4"><?php render_period_filter($period); ?></div>
 
 <div class="grid grid-5 mb-4">

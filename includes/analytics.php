@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/commerce.php';
 require_once __DIR__ . '/finance.php';
+require_once __DIR__ . '/forecast/service.php';
 
 function rows(string $sql, array $params = []): array
 {
@@ -32,7 +33,7 @@ const VNAME = "CONCAT(p.name, IF(v.variant_label IS NULL OR v.variant_label = ''
 function stock_position(?int $branch = null, int $velocityDays = 30): array
 {
     $d = max(1, $velocityDays);
-    return rows("SELECT v.id AS variant_id, p.id AS product_id, " . VNAME . " AS product, v.sku, c.name AS category,
+    $position = rows("SELECT v.id AS variant_id, p.id AS product_id, " . VNAME . " AS product, v.sku, c.name AS category,
         COALESCE(st.qty,0) AS stock, COALESCE(rv.qty,0) AS reserved, COALESCE(st.qty,0) - COALESCE(rv.qty,0) AS available,
         COALESCE(sd.qty,0) AS sold, ROUND(COALESCE(sd.qty,0)/$d, 2) AS daily_sales, COALESCE(inc.qty,0) AS incoming, inc.eta,
         COALESCE(sp.lead_time_days, sup.lead_time_days, 7) AS lead_days, sup.id AS supplier_id, sup.name AS supplier, COALESCE(sp.unit_price, v.cost_price) AS buy_price,
@@ -47,6 +48,15 @@ function stock_position(?int $branch = null, int $velocityDays = 30): array
       LEFT JOIN supplier_products sp ON sp.variant_id = v.id AND sp.is_preferred = 1
       LEFT JOIN suppliers sup ON sup.id = sp.supplier_id
       WHERE v.is_active = 1 AND p.is_active = 1 AND p.status = 'active'");
+    // "daily_sales" is the forecast for the next two weeks (calendar-aware, stock-outs allowed for);
+    // the plain recent average is kept for comparison and for items without a forecast.
+    $rates = fc_ensure() ? fc_daily_rates($branch) : [];
+    foreach ($position as &$r) {
+        $r['recent_daily_sales'] = $r['daily_sales'];
+        if (isset($rates[(int) $r['variant_id']])) $r['daily_sales'] = number_format($rates[(int) $r['variant_id']], 2, '.', '');
+    }
+    unset($r);
+    return $position;
 }
 
 /** Items likely to run out within $days, with a recommended replenishment quantity. */

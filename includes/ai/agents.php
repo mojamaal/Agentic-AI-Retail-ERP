@@ -6,6 +6,7 @@
  * Deterministic rules on real data — no model call is needed to detect a condition.
  */
 require_once __DIR__ . '/agent.php';
+require_once __DIR__ . '/../forecast/prescribe.php';
 
 const AGENT_INTERVAL_MIN = 30;
 
@@ -144,6 +145,8 @@ function agent_pricing(callable $add): int
 
 function agent_customer(callable $add): int
 {
+    $risk = churn_model(500);
+    if ($risk['customers']) $add('churn', 'opportunity', 'medium', count($risk['customers']) . ($risk['method'] === 'model' ? ' customers predicted likely to leave' : ' regular customers are overdue'), 'About ' . format_money(array_sum(array_column($risk['customers'], 'value_at_risk'))) . ' of quarterly spend is at stake.', 'Which customers are at risk of not coming back?', '/reports/forecast.php?tab=customers', 'marketing.manage');
     $in = customer_segment('inactive', '90', 2000);
     if ($in) $add('inactive', 'opportunity', 'medium', count($in) . ' frequent customers have gone quiet', 'They bought at least three times but nothing in the last 90 days.', 'Prepare a win-back campaign for previously frequent customers who have been inactive for 90 days', '/customers/segments.php?segment=inactive', 'marketing.manage');
     $x = customer_segment('cross_sell', 'Televisions|Audio', 2000);
@@ -174,6 +177,8 @@ function agent_finance(callable $add): int
     if ($due) $add('due', 'issue', 'medium', count($due) . ' supplier invoice(s) due within 7 days', format_money(array_sum(array_column($due, 'outstanding'))) . ' outstanding.', 'Which suppliers have invoices due within the next seven days?', '/finance/invoices.php', 'finance.view');
     $dup = duplicate_expenses(60);
     if ($dup) $add('duplicates', 'issue', 'medium', 'Possible duplicated expense', "“{$dup[0]['description']}” " . format_money($dup[0]['amount']) . " appears {$dup[0]['times']} times on " . fmt_date($dup[0]['expense_date']) . '.', 'Check for unusual or duplicated expenses', '/finance/expenses.php', 'finance.view');
+    $c = cashflow_forecast(45);
+    if ($c && $c['lowest'] < 0) $add('cashflow', 'issue', 'high', 'Cash shortfall forecast', $c['advice'] . ' Lowest point ' . format_money($c['lowest']) . '.', 'Explain the cash flow forecast', '/reports/forecast.php?tab=cash', 'finance.view');
     $b = purchase_budget_status();
     if ($b['budget'] > 0 && $b['committed'] > $b['budget'] * 0.9) $add('budget', 'issue', 'medium', 'Purchasing budget nearly used', format_money($b['committed']) . ' of ' . format_money($b['budget']) . ' committed this month.', 'How much of the purchasing budget is left?', '/finance/invoices.php', 'finance.view');
     return 0;
